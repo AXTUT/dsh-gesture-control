@@ -1,10 +1,20 @@
 {
   "name": "dsh-gesture-control",
-  "version": "0.1.8",
-  "description": "Single-hand camera gesture control for DSH sessions with optional voice input and paired-device control",
+  "version": "0.1.9",
+  "description": "Gesture control for DSH, with automatic cross-session questions and hands-free return to the current composer",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/",
+    "tag": "latest"
+  },
   "license": "MIT",
   "author": "dsh-gesture-control contributors",
-  "contributors": [{ "name": "AXTUT", "url": "https://github.com/AXTUT" }],
+  "contributors": [
+    {
+      "name": "AXTUT",
+      "url": "https://github.com/AXTUT"
+    }
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/AXTUT/dsh-gesture-control.git"
@@ -13,7 +23,15 @@
   "bugs": {
     "url": "https://github.com/AXTUT/dsh-gesture-control/issues"
   },
-  "keywords": ["dsh", "dsh-plugin", "deepseek-harness", "gesture-control", "mediapipe", "voice-input", "dualtransfer"],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "gesture-control",
+    "mediapipe",
+    "voice-input",
+    "dualtransfer"
+  ],
   "type": "module",
   "main": "./lib/index.js",
   "exports": {
@@ -38,9 +56,6 @@
     "GESTURE-GUIDE.md",
     "desktop"
   ],
-  "scripts": {
-    "test": "node --test tests/*.test.mjs"
-  },
   "engines": {
     "dsh": ">=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0",
     "node": ">=22"
@@ -62,9 +77,7 @@
       ]
     }
   },
-  "publishConfig": {
-    "access": "public",
-    "registry": "https://registry.npmjs.org/",
-    "tag": "latest"
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
   }
 }

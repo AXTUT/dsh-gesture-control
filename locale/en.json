@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Gesture Control",
-    "description": "Single-hand camera gestures for DSH 0.2.1/0.2.2 sessions, with optional speech recognition and paired-device control. Desktop media permissions are required; old Desktop 0.12.1 needs its matching patch."
+    "description": "Control DSH with one hand. Ordinary questions from other conversations appear automatically without switching away. Thumbs-up closes the empty inbox and returns to the current composer. Try the examples without a camera. Speech and paired-device control are optional."
   }
 }
