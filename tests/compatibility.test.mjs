@@ -23,7 +23,13 @@ const matrix = [
   ['0.2.2-rc.4', true], ['0.2.2-rc.5', true], ['0.2.2-rc.99', true],
   ['0.2.2', true], ['0.2.2+build.1', true],
   ['0.2.3-alpha.1', false], ['0.2.3-alpha.2', false],
-  ['0.2.3-rc.1', false], ['0.2.3', false], ['0.3.0', false],
+  ['0.2.3-alpha.3', false], ['0.2.3-alpha.4', false], ['0.2.3-rc.1', false], ['0.2.3', false],
+  ['0.2.4-0', false], ['0.2.4-rc.1', false], ['0.2.4', false],
+  ['0.3.0-alpha.1', false], ['0.3.0-rc.0', false], ['0.3.0-rc.1', true],
+  ['0.3.0-rc.2', true], ['0.3.0-rc.3', true], ['0.3.0-rc.4', true], ['0.3.0-rc.5', true],
+  ['0.3.0', true], ['0.3.1-0', false], ['0.3.1-rc.1', false], ['0.3.1', false],
+  ['0.4.0-alpha.3', false], ['0.4.0-rc.0', false], ['0.4.0-rc.1', true], ['0.4.0', true],
+  ['0.4.1-0', false], ['0.4.1-rc.1', false], ['0.4.1', false], ['0.5.0', false],
   ['1.0.0', false], ['not-a-version', false]
 ];
 for (const [version, expected] of matrix) {
@@ -191,6 +197,25 @@ test('session operations retain and release exactly once even when ready rejects
   assert.equal(retired.calls.retain, 1);
   assert.equal(retired.calls.release, 1);
 });
+test('native gesture actions ignore approval and review intents even on a question card', async () => {
+  const f = fixture();
+  const card = { kind: 'question', key: 'question:current:1', sessionId: 'current', questions: [{ id: 'one' }] };
+  f.status.set(new Map([['current', { pendingInteraction: card }]]));
+  assert.equal(f.adapter.current().blocked, false);
+  for (const kind of ['approval', 'plan-review']) {
+    const guarded = { ...card, questions: [...card.questions, { id: 'two', intent: { kind } }] };
+    f.status.set(new Map([['current', { pendingInteraction: guarded }]]));
+    assert.equal(f.adapter.current().blocked, true);
+    assert.equal(f.adapter.questionView(), null);
+    assert.equal(await f.adapter.chooseNumber(1), false);
+    assert.equal(await f.adapter.confirmQuestion(), false);
+    assert.equal(await f.adapter.continueSession('current'), false);
+    assert.equal(await f.adapter.sendDraft('current'), false);
+  }
+  assert.equal(f.calls.submit, 0);
+  assert.equal(f.calls.retain, f.calls.release);
+});
+
 test('pending approval still blocks draft submission without clicking or accepting it', async () => {
   const f = fixture();
   f.status.set(new Map([['b', { pendingInteraction: { kind: 'approval', sessionId: 'b' } }]]));

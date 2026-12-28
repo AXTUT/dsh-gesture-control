@@ -45,6 +45,7 @@ function hostFixture(useGetter=false) {
     // synthetic receiver/registration test, not a real Cordis Host mount.
     connection=new Proxy(target,{get(object,key,receiver){return key==='rpc'?undefined:Reflect.get(object,key,receiver);}});
   }else connection={browserPeer:peer,allowsRemoteAuthorities:false,rpc};
+  connection.requestRejection=()=>undefined;
   const host={connection,effect(fn){fn();},get(key){if(key==='profileContext')return {dir:fixtureDir,patchPath:path.join(fixtureDir,'cordis.patch.yml')};},webServer:{register(){return()=>{};}}};
   apply({inject(keys,callback){assert.deepEqual(keys,['webServer','connection']);callback(host);}});
   assert.equal(typeof handler,'function');
@@ -72,6 +73,31 @@ function clientFixture(reply) {
 }
 function activeLeg(link,type) {const role=type==='offer'?'tx':'rx';const leg={role,id,sid:'synthetic-session',scope:{...scope},peerBind};link[role]=leg;return leg;}
 
+test('Host HTTP: require an admitted owner on current WebServer and preserve legacy source rejection',async()=>{
+  let route;
+  const connection={};
+  const host={connection,effect(fn){fn();},webServer:{register(value){route=value;return()=>{};}}};
+  apply({inject(keys,callback){callback(host);}});
+  assert.equal(route.auth,'required');
+  const req={url:'/dsh-gesture-control/assets/unknown.txt',method:'GET'};
+  async function status(peer){
+    let code;
+    await route.handler(req,{writeHead(n){code=n;},end(){}},peer);
+    return code;
+  }
+  assert.equal(await status(),401);
+  assert.equal(await status({principal:{kind:'visitor'}}),403);
+  assert.equal(await status({principal:{kind:'owner'},signal:AbortSignal.abort()}),403);
+  assert.equal(await status({principal:{kind:'owner'},signal:new AbortController().signal}),404);
+  let legacyCalls=0;
+  connection.requestRejection=request=>{assert.equal(request,req);legacyCalls++;return 403;};
+  assert.equal(await status(),403);
+  assert.equal(await status({principal:{kind:'owner'}}),404);
+  assert.equal(legacyCalls,1,'no duplicate credential verification when an admitted Peer was supplied');
+  connection.requestRejection=()=>undefined;
+  assert.equal(await status(),404);
+});
+
 test('Negative control: the old bare result reproduces the exact reported parser error',()=>{
   assert.throws(()=>jsonWireRoundTrip({submitted:true}),{name:'TypeError',message:'connection: invalid server-response result'});
 });
@@ -93,6 +119,75 @@ test('Host preserves owner identity checks and makes no network request for a di
   await withFakeAgent(async sent=>{
     await assert.rejects(handler('signal',payload('offer'),AbortSignal.timeout(3000),{principal:{kind:'owner'}}));
     assert.equal(sent.length,0);
+  });
+});
+test('Modern signalling checks the live, direct login provider and revalidates it across awaits',async()=>{
+  // Optional peer modules are fixtures, not dependencies of the developer's machine.
+  const modules=path.join(fixtureDir,'node_modules','@deepseek-ai');
+  async function dependency(name,source,root=modules){
+    const dir=path.join(root,name);
+    await mkdir(dir,{recursive:true});
+    await writeFile(path.join(dir,'package.json'),JSON.stringify({type:'module',exports:'./index.js'}));
+    await writeFile(path.join(dir,'index.js'),source);
+    return import(pathToFileURL(path.join(dir,'index.js')).href);
+  }
+  const token=await dependency('dsh-host-authentication-token','export function apply() {}');
+  const runtimeModules=path.join(fixtureDir,'runtime','node_modules','@deepseek-ai');
+  const anchor=path.join(runtimeModules,'dsh','package.json');
+  await dependency('dsh','',runtimeModules);
+  await dependency('dsh-desktop-host','',runtimeModules);
+  const desktop=await dependency('dsh-host-authentication-desktop','export function apply() {}',
+    path.join(runtimeModules,'dsh-desktop-host','node_modules','@deepseek-ai'));
+  const namesake=await dependency('dsh-host-authentication-desktop','export function apply() {}');
+  await dependency('dsh-scope','export const scopeOf=ctx=>ctx.owner;');
+  const file=path.join(fixtureDir,'host.mjs');
+  await writeFile(file,await readFile(path.join(packageDir,'lib/index.js')));
+  const modern=await import(pathToFileURL(file).href);
+  function setup(provider=token){
+    let handler;
+    const runtime={callback:provider.apply,fibers:new Set()};
+    const parent={runtime,uid:3};runtime.fibers.add(parent);
+    const fiber={parent:{fiber:parent},uid:4};
+    const live=new AbortController();
+    const peer={principal:{kind:'owner'},ctx:{fiber},signal:live.signal};peer.ctx.owner=peer;
+    const hub={lookup:p=>provider===token&&p===peer?{}:undefined};
+    const profile={name:provider===token?'web':'desktop',installAnchor:anchor,
+      dir:fixtureDir,patchPath:path.join(fixtureDir,'cordis.patch.yml')};
+    const connection={allowsRemoteAuthorities:false,browserPeer:{},rpc:{handle(_,fn){handler=fn;return()=>{};}}};
+    const host={connection,registry:new Map([[provider,runtime]]),effect:fn=>fn(),
+      webServer:{host:'127.0.0.1',register:()=>()=>{}},get(key){
+        if(key==='deviceHub')return hub;
+        if(key==='profileContext')return profile;
+      }};
+    modern.apply({inject:(_,fn)=>fn(host)});
+    const call=()=>handler('signal',payload('offer'),AbortSignal.timeout(3000),peer);
+    return {peer,host,live,hub,runtime,parent,fiber,connection,call,profile};
+  }
+  await withFakeAgent(async sent=>{
+    for(const provider of [token,desktop]){
+      assert.deepEqual(await setup(provider).call(),{ok:true,value:{submitted:true}});
+      for(const mutate of [
+        f=>{f.peer.principal.kind='visitor';}, f=>f.live.abort(), f=>{f.peer.ctx.owner={};},
+        f=>{f.connection.allowsRemoteAuthorities=true;},f=>{f.host.webServer.host='0.0.0.0';},
+        f=>{f.runtime.callback=()=>{};},f=>{f.runtime.fibers.clear();}, f=>{f.parent.uid=null;},
+        f=>{f.fiber.uid=null;}, f=>{f.fiber.parent.fiber={...f.parent};},
+        f=>{f.parent.runtime={};},f=>{f.host.registry.clear();f.connection.browserPeer=f.peer;},
+      ]){const f=setup(provider);mutate(f);await assert.rejects(f.call(),/手势连接请求无效/);}
+    }
+    await assert.rejects(setup(namesake).call(),/手势连接请求无效/);
+    const missing=setup(desktop);missing.profile.installAnchor=path.join(fixtureDir,'no-app','package.json');
+    await assert.rejects(missing.call(),/手势连接请求无效/);
+    const wrongProfile=setup(desktop);wrongProfile.profile.name='web';
+    await assert.rejects(wrongProfile.call(),/手势连接请求无效/);
+    const api=setup();api.hub.lookup=()=>undefined;
+    await assert.rejects(api.call(),/手势连接请求无效/);
+    const stale=setup();let lookups=0;stale.hub.lookup=()=>++lookups===1?{}:undefined;
+    await assert.rejects(stale.call(),/手势连接请求无效/);
+    assert.equal(sent.length,2,'only the browser and desktop fixtures reached the fake agent');
+    const pending=setup();const send=globalThis.fetch;
+    globalThis.fetch=async(...args)=>{const response=await send(...args);pending.live.abort();return response;};
+    await assert.rejects(pending.call(),/手势连接请求无效/);
+    assert.equal(sent.length,3,'a revoked login cannot report success');
   });
 });
 test('Host rejects malformed SDP before any network request',async()=>{
@@ -138,7 +233,7 @@ test('Offer and answer round-trip through actual plugin handler + installed-pars
 test('Display manifest resources and client version remain coherent',async()=>{
   const manifest=JSON.parse(await readFile(path.join(packageDir,'package.json'),'utf8'));
   assert.ok(clientSource.includes(`var version = "${manifest.version}";`));
-  assert.equal(manifest.engines.dsh,'>=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0');
+  assert.equal(manifest.engines.dsh,'>=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0');
   assert.equal(manifest.exports['./icon'],'./icon.svg');
   for(const name of ['icon.svg','locale/en.json','locale/zh.json'])assert.ok((await readFile(path.join(packageDir,name))).length>0);
   assert.equal(manifest.scripts?.postinstall,undefined);

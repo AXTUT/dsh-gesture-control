@@ -229,8 +229,13 @@ test('layout offset and card bounds share one constant and preserve click-throug
   f.dispose();
 });
 
-test('the gesture, speech, pairing and RPC business prefix is unchanged from 0.1.7', () => {
+test('only the explicit intent guard differs from the 0.1.7 gesture, speech, pairing and RPC prefix', () => {
   const reference = JSON.parse(fs.readFileSync(new URL('./helpers/gesture-business-prefix.json', import.meta.url), 'utf8'));
   const prefix = source.split('// src/panel-view.js')[0].replace(/var version = "[^"]+";/, 'var version = "__VERSION__";');
-  assert.equal(createHash('sha256').update(prefix).digest('hex'), reference.sha256);
+  const guard = `    // PendingQuestion can also carry an approval intent under kind "question".
+    return this._interactions(id).some((p) => p.kind !== "question" || p.review !== void 0 ||
+      p.questions?.some((q) => q.intent !== void 0));`;
+  const original = '    return this._interactions(id).some((p) => p.kind !== "question" || p.review !== void 0);';
+  assert.equal(createHash('sha256').update(prefix).digest('hex'), 'a294c84c60bb516c18d863d92d4ca8d7cb251067819cd11a5bed50c394a3ac5e');
+  assert.equal(createHash('sha256').update(prefix.replace(guard, original)).digest('hex'), reference.sha256);
 });

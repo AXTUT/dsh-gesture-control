@@ -28,6 +28,17 @@ test('prebuilt client module factory initializes without the togglePeer crash', 
   assert.deepEqual(Array.from(exports.inject), ['slots', 'sessions', 'uiSession', 'uiWorkspace', 'conversation', 'workspaces', 'connection']);
 });
 
+for (const service of ['uiSession.sessionStatus','uiSession:sessionStatus']) test(`client waits for the separate ${service} service`,()=>{
+  const {exports}=loadClient();
+  const uiSession=new Proxy({}, { get(_,key) { if (key==='sessionStatus') throw Error('status accessed before inject'); } });
+  let calls=0;
+  exports.apply({
+    get(key){if(key==='uiSession')return uiSession; if(key===service)return {};},
+    inject(keys, mount){calls++;assert.deepEqual(Array.from(keys),[...exports.inject,service]);assert.equal(typeof mount,'function');}
+  });
+  assert.equal(calls,1);
+});
+
 test('client registers its overlay and disposes mock effects without opening devices or networking', () => {
   const nodes = new Set();
   const listeners = new Set();
@@ -93,10 +104,10 @@ test('fixed gesture model bytes match the disclosed upstream artifact', () => {
 
 test('bundle, localized metadata and original icon are included in exports', () => {
   assert.equal(manifest.name, 'dsh-gesture-control');
-  assert.equal(manifest.version, '0.1.9');
+  assert.equal(manifest.version, '0.1.10');
   assert.equal(manifest.private, undefined);
   assert.deepEqual(manifest.publishConfig, { access: 'public', registry: 'https://registry.npmjs.org/', tag: 'latest' });
-  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0');
+  assert.equal(manifest.engines.dsh, '>=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0');
   assert.match(read('cordis.patch.yml'), /name: dsh-gesture-control/);
   for (const language of ['en', 'zh']) {
     const locale = JSON.parse(read(`locale/${language}.json`));

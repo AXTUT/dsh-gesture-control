@@ -1,6 +1,6 @@
 {
   "name": "dsh-gesture-control",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "Gesture control for DSH, with automatic cross-session questions and hands-free return to the current composer",
   "publishConfig": {
     "access": "public",
@@ -57,8 +57,18 @@
     "desktop"
   ],
   "engines": {
-    "dsh": ">=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0",
+    "dsh": ">=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0",
     "node": ">=22"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-host-authentication-desktop": ">=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0",
+    "@deepseek-ai/dsh-host-authentication-token": ">=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0",
+    "@deepseek-ai/dsh-scope": ">=0.2.1-rc.2 <0.2.2-0 || >=0.2.2-rc.1 <0.2.3-0 || >=0.3.0-rc.1 <0.3.1-0 || >=0.4.0-rc.1 <0.4.1-0"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-host-authentication-desktop": { "optional": true },
+    "@deepseek-ai/dsh-host-authentication-token": { "optional": true },
+    "@deepseek-ai/dsh-scope": { "optional": true }
   },
   "dsh": {
     "bundle": {
